@@ -1,7 +1,7 @@
 const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
-const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, delay } = require('@whiskeysockets/baileys');
+const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, delay, fetchLatestBaileysVersion } = require('@whiskeysockets/baileys');
 const pino = require('pino');
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
@@ -39,6 +39,7 @@ const upload = multer({ storage: multer.memoryStorage() });
 // Global State
 const activeSockets = {}; // username -> WASocket
 const userSockets = {}; // username -> Socket.io client
+const lastQRs = {}; // username -> last QR string
 
 // Helpers
 const readUsers = () => JSON.parse(fs.readFileSync(USERS_FILE, 'utf8'));
@@ -109,13 +110,20 @@ app.post('/api/settings/autoreply', authenticateToken, (req, res) => {
 const startWhatsApp = async (username) => {
     const sessionDir = path.join(SESSIONS_DIR, username);
     const { state, saveCreds } = await useMultiFileAuthState(sessionDir);
+    const { version, isLatest } = await fetchLatestBaileysVersion();
+    console.log(`[${username}] Initializing WhatsApp socket (v${version.join('.')}, latest: ${isLatest})...`);
     
     const sock = makeWASocket({
+        version,
         auth: state,
         printQRInTerminal: false,
-        logger: pino({ level: 'silent' }),
-        browser: ['WhatsApp Suite', 'Chrome', '1.0.0']
+        logger: pino({ level: 'info' }),
+        browser: ["macOS", "Chrome", "121.0.6167.160"],
+        syncFullHistory: false,
+        qrTimeout: 60000,
+        connectTimeoutMs: 60000
     });
+    console.log(`[${username}] WhatsApp socket initialized`);
 
     activeSockets[username] = sock;
 
@@ -124,23 +132,30 @@ const startWhatsApp = async (username) => {
     sock.ev.on('connection.update', (update) => {
         const { connection, lastDisconnect, qr } = update;
         
-        if (qr && userSockets[username]) {
-            userSockets[username].emit('qr', qr);
+        if (qr) {
+            console.log(`[${username}] QR generated`);
+            lastQRs[username] = qr;
+            if (userSockets[username]) {
+                userSockets[username].emit('qr', qr);
+            }
         }
-
-        if (connection === 'close') {
+        
+        if (connection === 'open') {
+            delete lastQRs[username];
+            if (userSockets[username]) userSockets[username].emit('connected');
+            console.log(`[${username}] WhatsApp connected`);
+        } else if (connection === 'close') {
             const shouldReconnect = lastDisconnect.error?.output?.statusCode !== DisconnectReason.loggedOut;
             if (shouldReconnect) {
                 startWhatsApp(username);
             } else {
                 delete activeSockets[username];
+                delete lastQRs[username];
                 if (fs.existsSync(sessionDir)) {
                     fs.rmSync(sessionDir, { recursive: true, force: true });
                 }
                 if (userSockets[username]) userSockets[username].emit('disconnected');
             }
-        } else if (connection === 'open') {
-            if (userSockets[username]) userSockets[username].emit('connected');
         }
     });
 
@@ -329,8 +344,13 @@ io.on('connection', (socket) => {
                 if (fs.existsSync(sessionDir) && !activeSockets[user.username]) {
                     startWhatsApp(user.username);
                 } else if (activeSockets[user.username]) {
+                    if (lastQRs[user.username]) {
+                        socket.emit('qr', lastQRs[user.username]);
+                    }
                     socket.emit('connected');
+                    console.log(`[${user.username}] Socket authenticated & already connected`);
                 }
+                console.log(`[${user.username}] Socket authenticated`);
             }
         });
     });

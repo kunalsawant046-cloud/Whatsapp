@@ -305,7 +305,7 @@
             <button id="btn-disconnect" onclick="logoutWhatsApp()" class="danger" style="display: none;">Disconnect WhatsApp</button>
             
             <div id="qr-container">
-                <canvas id="qr-canvas"></canvas>
+                <img id="qr-image" style="display: none; margin: 0 auto;">
                 <p style="color: #000; font-size: 14px; margin-top: 8px;">Scan this QR with your WhatsApp</p>
             </div>
         </div>
@@ -468,17 +468,35 @@
 
         // --- Socket & UI ---
         function initSocket() {
+            console.log('Initializing socket...');
             socket = io();
             socket.on('connect', () => {
+                console.log('Socket connected to server');
                 socket.emit('authenticate', token);
             });
             
+            socket.on('authenticated', () => {
+                console.log('Socket authenticated');
+            });
+            
             socket.on('qr', (qrCode) => {
-                const canvas = document.getElementById('qr-canvas');
+                console.log('QR Code received, length:', qrCode.length);
+                const img = document.getElementById('qr-image');
                 document.getElementById('qr-container').style.display = 'block';
-                QRCode.toCanvas(canvas, qrCode, { width: 250 }, function (error) {
-                    if (error) console.error(error);
-                });
+                if (typeof QRCode !== 'undefined') {
+                    QRCode.toDataURL(qrCode, { width: 300, margin: 2 }, function (error, url) {
+                        if (error) {
+                            console.error('QR Render Error:', error);
+                        } else {
+                            img.src = url;
+                            img.style.display = 'block';
+                            console.log('QR Image rendered successfully');
+                        }
+                    });
+                } else {
+                    console.error('QRCode library not loaded');
+                }
+                showToast('QR Code Received! Please scan.');
                 addLog('campaign-logs', 'QR Code generated. Please scan.', 'info');
             });
             
