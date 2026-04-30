@@ -254,17 +254,33 @@ app.post('/api/campaigns/start', authenticateToken, upload.single('file'), async
     res.json({ success: true, total: numbers.length });
     
     const campaignId = Date.now().toString();
-    const delayTime = parseInt(delayMs) || 3000;
+    const baseDelay = parseInt(delayMs) || 3000;
     let sent = 0, failed = 0;
     const history = [];
     
-    for (const num of numbers) {
+    console.log(`[${username}] Starting Anti-Ban Campaign for ${numbers.length} contacts`);
+
+    for (let i = 0; i < numbers.length; i++) {
+        const num = numbers[i];
+        
+        // Anti-Ban: Periodic long break every 10 messages
+        if (i > 0 && i % 10 === 0) {
+            const breakTime = 15000 + Math.random() * 15000; // 15-30 second break
+            console.log(`[${username}] Taking a short break for ${Math.round(breakTime/1000)}s...`);
+            await delay(breakTime);
+        }
+
         let jid = num.length === 10 ? `91${num}@s.whatsapp.net` : `${num}@s.whatsapp.net`;
         if (num.length > 10) jid = `${num}@s.whatsapp.net`;
         
         try {
             const [result] = await sock.onWhatsApp(jid);
             if (result && result.exists) {
+                // Anti-Ban: Add a tiny random typing delay
+                await sock.sendPresenceUpdate('composing', result.jid);
+                await delay(1000 + Math.random() * 2000);
+                await sock.sendPresenceUpdate('paused', result.jid);
+
                 const text = spinText(message);
                 await sock.sendMessage(result.jid, { text });
                 sent++;
@@ -281,7 +297,10 @@ app.post('/api/campaigns/start', authenticateToken, upload.single('file'), async
         if (userSockets[username]) {
             userSockets[username].emit('campaign_progress', { total: numbers.length, sent, failed, current: num });
         }
-        await delay(delayTime);
+
+        // Anti-Ban: Randomized delay between messages (baseDelay to baseDelay + 3s)
+        const randomDelay = baseDelay + Math.random() * 3000;
+        await delay(randomDelay);
     }
     
     const report = { id: campaignId, date: new Date().toISOString(), total: numbers.length, sent, failed, history };
