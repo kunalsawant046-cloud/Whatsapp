@@ -305,8 +305,10 @@
             <button id="btn-disconnect" onclick="logoutWhatsApp()" class="danger" style="display: none;">Disconnect WhatsApp</button>
             
             <div id="qr-container">
-                <img id="qr-image" style="display: none; margin: 0 auto;">
+                <div id="qr-error" style="color: var(--danger); font-size: 12px; margin-bottom: 8px; display: none;"></div>
+                <img id="qr-image" style="display: none; margin: 0 auto; background: white; padding: 10px; border-radius: 8px;">
                 <p style="color: #000; font-size: 14px; margin-top: 8px;">Scan this QR with your WhatsApp</p>
+                <button onclick="testQR()" style="margin-top: 10px; font-size: 10px; padding: 4px 8px; background: rgba(255,255,255,0.1); color: #000;">Debug: Test Render</button>
             </div>
         </div>
 
@@ -481,25 +483,40 @@
             
             socket.on('qr', (qrCode) => {
                 console.log('QR Code received, length:', qrCode.length);
-                const img = document.getElementById('qr-image');
-                document.getElementById('qr-container').style.display = 'block';
-                if (typeof QRCode !== 'undefined') {
-                    QRCode.toDataURL(qrCode, { width: 300, margin: 2 }, function (error, url) {
-                        if (error) {
-                            console.error('QR Render Error:', error);
-                        } else {
-                            img.src = url;
-                            img.style.display = 'block';
-                            console.log('QR Image rendered successfully');
-                        }
-                    });
-                } else {
-                    console.error('QRCode library not loaded');
-                }
+                renderQR(qrCode);
                 showToast('QR Code Received! Please scan.');
                 addLog('campaign-logs', 'QR Code generated. Please scan.', 'info');
             });
-            
+        }
+
+        function renderQR(text) {
+            const img = document.getElementById('qr-image');
+            const errDiv = document.getElementById('qr-error');
+            document.getElementById('qr-container').style.display = 'block';
+            errDiv.style.display = 'none';
+
+            if (typeof QRCode !== 'undefined') {
+                QRCode.toDataURL(text, { width: 300, margin: 2 }, function (error, url) {
+                    if (error) {
+                        console.error('QR Render Error:', error);
+                        errDiv.innerText = 'Render Error: ' + error.message;
+                        errDiv.style.display = 'block';
+                    } else {
+                        img.src = url;
+                        img.style.display = 'block';
+                        console.log('QR Image rendered successfully');
+                    }
+                });
+            } else {
+                console.error('QRCode library not loaded');
+                errDiv.innerText = 'Error: QRCode library not loaded. Check internet connection.';
+                errDiv.style.display = 'block';
+            }
+        }
+
+        function testQR() {
+            renderQR('https://github.com/whiskeysockets/baileys');
+        }    
             socket.on('connected', () => {
                 updateStatus(true);
                 document.getElementById('qr-container').style.display = 'none';

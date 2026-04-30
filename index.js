@@ -133,10 +133,13 @@ const startWhatsApp = async (username) => {
         const { connection, lastDisconnect, qr } = update;
         
         if (qr) {
-            console.log(`[${username}] QR generated`);
+            console.log(`[${username}] QR generated, size: ${qr.length}`);
             lastQRs[username] = qr;
             if (userSockets[username]) {
+                console.log(`[${username}] Emitting QR to active socket`);
                 userSockets[username].emit('qr', qr);
+            } else {
+                console.log(`[${username}] No active socket to receive QR yet`);
             }
         }
         
@@ -344,11 +347,15 @@ io.on('connection', (socket) => {
                 if (fs.existsSync(sessionDir) && !activeSockets[user.username]) {
                     startWhatsApp(user.username);
                 } else if (activeSockets[user.username]) {
+                    console.log(`[${user.username}] WA session active, checking for state...`);
                     if (lastQRs[user.username]) {
+                        console.log(`[${user.username}] Sending cached QR to new socket`);
                         socket.emit('qr', lastQRs[user.username]);
                     }
-                    socket.emit('connected');
-                    console.log(`[${user.username}] Socket authenticated & already connected`);
+                    if (activeSockets[user.username].user) {
+                        socket.emit('connected');
+                    }
+                    console.log(`[${user.username}] Socket authenticated & session exists`);
                 }
                 console.log(`[${user.username}] Socket authenticated`);
             }
@@ -371,5 +378,8 @@ app.use((req, res) => {
 });
 
 server.listen(PORT, () => {
-    console.log(`Server running on port ${PORT}`);
+    console.log(`\n========================================`);
+    console.log(`SERVER RUNNING ON: http://localhost:${PORT}`);
+    console.log(`Please use the link above to access the app.`);
+    console.log(`========================================\n`);
 });
