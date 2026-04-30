@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WhatsApp Marketing Suite</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.25/jspdf.plugin.autotable.min.js"></script>
+    <style>
+        :root {
+            --bg-color: #08101e;
+            --card-bg: rgba(255, 255, 255, 0.05);
+            --card-border: rgba(255, 255, 255, 0.1);
+            --primary: #00e676;
+            --primary-hover: #00c853;
+            --text-main: #ffffff;
+            --text-muted: #a0aec0;
+            --danger: #ff4d4f;
+            --glass-blur: blur(10px);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow-x: hidden;
+            background-image: radial-gradient(circle at 15% 50%, rgba(0, 230, 118, 0.15), transparent 25%),
+                              radial-gradient(circle at 85% 30%, rgba(0, 150, 255, 0.1), transparent 25%);
+        }
+
+        /* Glassmorphism Classes */
+        .glass-card {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 16px;
+            backdrop-filter: var(--glass-blur);
+            -webkit-backdrop-filter: var(--glass-blur);
+            padding: 24px;
+            box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1);
+        }
+
+        /* Forms & Buttons */
+        input, select, textarea {
+            width: 100%;
+            padding: 12px 16px;
+            margin-bottom: 16px;
+            background: rgba(0, 0, 0, 0.2);
+            border: 1px solid var(--card-border);
+            border-radius: 8px;
+            color: var(--text-main);
+            font-size: 14px;
+            outline: none;
+            transition: border-color 0.3s;
+        }
+
+        input:focus, textarea:focus {
+            border-color: var(--primary);
+        }
+
+        button {
+            background: var(--primary);
+            color: #000;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 8px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-size: 14px;
+        }
+
+        button:hover {
+            background: var(--primary-hover);
+            transform: translateY(-2px);
+        }
+        
+        button.danger {
+            background: rgba(255, 77, 79, 0.2);
+            color: var(--danger);
+            border: 1px solid var(--danger);
+        }
+        button.danger:hover {
+            background: var(--danger);
+            color: #fff;
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        /* Layout */
+        #auth-view {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        .auth-container {
+            width: 100%;
+            max-width: 400px;
+        }
+
+        #app-view {
+            display: none;
+            padding: 24px;
+            max-width: 1200px;
+            margin: 0 auto;
+            width: 100%;
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 32px;
+            padding-bottom: 16px;
+            border-bottom: 1px solid var(--card-border);
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 24px;
+        }
+
+        @media (max-width: 768px) {
+            .grid { grid-template-columns: 1fr; }
+        }
+
+        /* Status & Logs */
+        .status-indicator {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: var(--danger);
+            margin-right: 8px;
+        }
+        .status-indicator.connected { background: var(--primary); }
+
+        #qr-container {
+            text-align: center;
+            margin: 20px 0;
+            background: #fff;
+            padding: 16px;
+            border-radius: 8px;
+            display: none;
+        }
+
+        .log-box {
+            height: 200px;
+            overflow-y: auto;
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 8px;
+            padding: 12px;
+            font-family: monospace;
+            font-size: 12px;
+        }
+
+        .log-entry { margin-bottom: 4px; }
+        .log-success { color: var(--primary); }
+        .log-error { color: var(--danger); }
+        .log-info { color: #64b5f6; }
+
+        /* Progress */
+        .progress-container {
+            width: 100%;
+            height: 8px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 4px;
+            margin-top: 16px;
+            overflow: hidden;
+            display: none;
+        }
+        .progress-bar {
+            height: 100%;
+            background: var(--primary);
+            width: 0%;
+            transition: width 0.3s;
+        }
+        
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 12px;
+            margin-top: 16px;
+            display: none;
+        }
+        .stat-card {
+            background: rgba(0, 0, 0, 0.2);
+            padding: 12px;
+            border-radius: 8px;
+            text-align: center;
+        }
+        .stat-card span { font-size: 24px; font-weight: 700; color: var(--primary); }
+
+        /* Tabs */
+        .tabs {
+            display: flex;
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+        .tab {
+            padding: 8px 16px;
+            cursor: pointer;
+            border-bottom: 2px solid transparent;
+            color: var(--text-muted);
+        }
+        .tab.active {
+            color: var(--primary);
+            border-bottom-color: var(--primary);
+        }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        
+        /* Toast */
+        #toast {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            background: var(--primary);
+            color: #000;
+            padding: 12px 24px;
+            border-radius: 8px;
+            font-weight: 600;
+            transform: translateY(100px);
+            opacity: 0;
+            transition: all 0.3s;
+        }
+        #toast.show {
+            transform: translateY(0);
+            opacity: 1;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Auth View -->
+    <div id="auth-view">
+        <div class="glass-card auth-container">
+            <h2 style="margin-bottom: 24px; text-align: center;">WhatsApp Suite</h2>
+            <div id="login-form">
+                <input type="text" id="username" placeholder="Username" required>
+                <input type="password" id="password" placeholder="Password" required>
+                <button onclick="handleLogin()" style="width: 100%">Login</button>
+                <p style="margin-top: 16px; text-align: center; font-size: 14px;">
+                    Don't have an account? <a href="#" onclick="toggleAuth()" style="color: var(--primary)">Sign up</a>
+                </p>
+            </div>
+            <div id="signup-form" style="display: none;">
+                <input type="text" id="reg-username" placeholder="Username" required>
+                <input type="password" id="reg-password" placeholder="Password" required>
+                <button onclick="handleSignup()" style="width: 100%">Sign Up</button>
+                <p style="margin-top: 16px; text-align: center; font-size: 14px;">
+                    Already have an account? <a href="#" onclick="toggleAuth()" style="color: var(--primary)">Login</a>
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- App View -->
+    <div id="app-view">
+        <div class="header">
+            <div>
+                <h2>WhatsApp Marketing Suite</h2>
+                <p style="color: var(--text-muted); font-size: 14px; margin-top: 4px;">
+                    <span id="status-dot" class="status-indicator"></span>
+                    <span id="status-text">Disconnected</span>
+                </p>
+            </div>
+            <div>
+                <span id="user-display" style="margin-right: 16px; font-weight: 500;"></span>
+                <button onclick="logout()" class="danger">Logout</button>
+            </div>
+        </div>
+
+        <div class="tabs">
+            <div class="tab active" onclick="switchTab('connection')">Connection</div>
+            <div class="tab" onclick="switchTab('campaign')">Bulk Messaging</div>
+            <div class="tab" onclick="switchTab('validator')">Number Validator</div>
+            <div class="tab" onclick="switchTab('reports')">Reports</div>
+        </div>
+
+        <!-- Connection Tab -->
+        <div id="connection" class="tab-content active glass-card">
+            <h3>Device Link</h3>
+            <p style="color: var(--text-muted); margin-bottom: 16px; font-size: 14px;">Connect your WhatsApp account to start sending messages.</p>
+            
+            <button id="btn-connect" onclick="startWhatsApp()">Start Connection</button>
+            <button id="btn-disconnect" onclick="logoutWhatsApp()" class="danger" style="display: none;">Disconnect WhatsApp</button>
+            
+            <div id="qr-container">
+                <canvas id="qr-canvas"></canvas>
+                <p style="color: #000; font-size: 14px; margin-top: 8px;">Scan this QR with your WhatsApp</p>
+            </div>
+        </div>
+
+        <!-- Campaign Tab -->
+        <div id="campaign" class="tab-content">
+            <div class="grid">
+                <div class="glass-card">
+                    <h3>New Campaign</h3>
+                    <div style="margin-top: 16px;">
+                        <label style="font-size: 12px; color: var(--text-muted);">Contacts (Excel/CSV)</label>
+                        <input type="file" id="campaign-file" accept=".xlsx,.xls,.csv" style="padding: 8px;">
+                        
+                        <label style="font-size: 12px; color: var(--text-muted);">Or Paste Numbers (comma separated)</label>
+                        <textarea id="campaign-numbers" rows="3" placeholder="919876543210, 919876543211"></textarea>
+                        
+                        <label style="font-size: 12px; color: var(--text-muted);">Message (Supports Spin-tax: {Hi|Hello})</label>
+                        <textarea id="campaign-message" rows="5" placeholder="Hello {Name|Friend}, this is a test."></textarea>
+                        
+                        <label style="font-size: 12px; color: var(--text-muted);">Delay between messages (ms)</label>
+                        <input type="number" id="campaign-delay" value="3000">
+                        
+                        <button id="btn-start-campaign" onclick="startCampaign()" style="width: 100%">Start Campaign</button>
+                    </div>
+                </div>
+                
+                <div class="glass-card">
+                    <h3>Live Activity</h3>
+                    
+                    <div class="stats-grid" id="campaign-stats">
+                        <div class="stat-card">Total<br><span id="stat-total">0</span></div>
+                        <div class="stat-card">Sent<br><span id="stat-sent" style="color: var(--primary)">0</span></div>
+                        <div class="stat-card">Failed<br><span id="stat-failed" style="color: var(--danger)">0</span></div>
+                        <div class="stat-card">Remaining<br><span id="stat-remain">0</span></div>
+                    </div>
+                    
+                    <div class="progress-container" id="campaign-progress-container">
+                        <div class="progress-bar" id="campaign-progress"></div>
+                    </div>
+                    
+                    <div class="log-box" id="campaign-logs" style="margin-top: 16px;">
+                        <div class="log-entry log-info">System ready. Waiting for campaign...</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Validator Tab -->
+        <div id="validator" class="tab-content glass-card">
+            <h3>Number Validator</h3>
+            <p style="color: var(--text-muted); margin-bottom: 16px; font-size: 14px;">Check if numbers are registered on WhatsApp.</p>
+            
+            <textarea id="val-numbers" rows="4" placeholder="Paste numbers here, separated by comma or newline"></textarea>
+            <button onclick="validateNumbers()">Validate Numbers</button>
+            
+            <div class="log-box" id="val-logs" style="margin-top: 16px; height: 300px;"></div>
+        </div>
+
+        <!-- Reports Tab -->
+        <div id="reports" class="tab-content glass-card">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+                <h3>Campaign History</h3>
+                <button onclick="fetchHistory()" style="padding: 8px 16px;">Refresh</button>
+            </div>
+            <div id="history-list" style="max-height: 400px; overflow-y: auto;">
+                <!-- History items injected here -->
+            </div>
+        </div>
+    </div>
+
+    <div id="toast">Notification</div>
+
+    <script>
+        let token = localStorage.getItem('wa_token');
+        let socket;
+        let isConnected = false;
+
+        // Init
+        if (token) {
+            checkAuth();
+        }
+
+        // --- Auth Logic ---
+        function toggleAuth() {
+            const login = document.getElementById('login-form');
+            const signup = document.getElementById('signup-form');
+            if (login.style.display === 'none') {
+                login.style.display = 'block';
+                signup.style.display = 'none';
+            } else {
+                login.style.display = 'none';
+                signup.style.display = 'block';
+            }
+        }
+
+        async function handleLogin() {
+            const u = document.getElementById('username').value;
+            const p = document.getElementById('password').value;
+            try {
+                const res = await fetch('/api/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username: u, password: p })
+                });
+                const data = await res.json();
+                if (data.token) {
+                    localStorage.setItem('wa_token', data.token);
+                    token = data.token;
+                    checkAuth();
+                } else {
+                    alert(data.error);
+                }
+            } catch (e) { alert('Login failed'); }
+        }
+
+        async function handleSignup() {
+            const u = document.getElementById('reg-username').value;
+            const p = document.getElementById('reg-password').value;
+            try {
+                const res = await fetch('/api/signup', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username: u, password: p })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    showToast('Signup successful! Please login.');
+                    toggleAuth();
+                } else {
+                    alert(data.error);
+                }
+            } catch (e) { alert('Signup failed'); }
+        }
+
+        async function checkAuth() {
+            try {
+                const res = await fetch('/api/me', {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                if (res.ok) {
+                    const user = await res.json();
+                    document.getElementById('auth-view').style.display = 'none';
+                    document.getElementById('app-view').style.display = 'block';
+                    document.getElementById('user-display').innerText = user.username;
+                    initSocket();
+                    if (user.connected) {
+                        updateStatus(true);
+                    }
+                } else {
+                    logout();
+                }
+            } catch (e) { logout(); }
+        }
+
+        function logout() {
+            localStorage.removeItem('wa_token');
+            token = null;
+            location.reload();
+        }
+
+        // --- Socket & UI ---
+        function initSocket() {
+            socket = io();
+            socket.on('connect', () => {
+                socket.emit('authenticate', token);
+            });
+            
+            socket.on('qr', (qrCode) => {
+                const canvas = document.getElementById('qr-canvas');
+                document.getElementById('qr-container').style.display = 'block';
+                QRCode.toCanvas(canvas, qrCode, { width: 250 }, function (error) {
+                    if (error) console.error(error);
+                });
+                addLog('campaign-logs', 'QR Code generated. Please scan.', 'info');
+            });
+            
+            socket.on('connected', () => {
+                updateStatus(true);
+                document.getElementById('qr-container').style.display = 'none';
+                showToast('WhatsApp Connected!');
+                addLog('campaign-logs', 'WhatsApp Connected successfully.', 'success');
+            });
+            
+            socket.on('disconnected', () => {
+                updateStatus(false);
+                addLog('campaign-logs', 'WhatsApp Disconnected.', 'error');
+            });
+
+            socket.on('campaign_progress', (data) => {
+                document.getElementById('campaign-stats').style.display = 'grid';
+                document.getElementById('campaign-progress-container').style.display = 'block';
+                
+                document.getElementById('stat-total').innerText = data.total;
+                document.getElementById('stat-sent').innerText = data.sent;
+                document.getElementById('stat-failed').innerText = data.failed;
+                document.getElementById('stat-remain').innerText = data.total - data.sent - data.failed;
+                
+                const pct = ((data.sent + data.failed) / data.total) * 100;
+                document.getElementById('campaign-progress').style.width = `${pct}%`;
+                
+                addLog('campaign-logs', `Processed ${data.current}`, 'info');
+            });
+
+            socket.on('campaign_complete', (report) => {
+                showToast('Campaign Completed!');
+                addLog('campaign-logs', `Campaign finished. Sent: ${report.sent}, Failed: ${report.failed}`, 'success');
+                document.getElementById('btn-start-campaign').disabled = false;
+            });
+        }
+
+        function updateStatus(connected) {
+            isConnected = connected;
+            const dot = document.getElementById('status-dot');
+            const txt = document.getElementById('status-text');
+            const btnConn = document.getElementById('btn-connect');
+            const btnDisc = document.getElementById('btn-disconnect');
+            
+            if (connected) {
+                dot.classList.add('connected');
+                txt.innerText = 'Connected';
+                txt.style.color = 'var(--primary)';
+                btnConn.style.display = 'none';
+                btnDisc.style.display = 'inline-block';
+            } else {
+                dot.classList.remove('connected');
+                txt.innerText = 'Disconnected';
+                txt.style.color = 'var(--text-muted)';
+                btnConn.style.display = 'inline-block';
+                btnDisc.style.display = 'none';
+            }
+        }
+
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+            
+            event.target.classList.add('active');
+            document.getElementById(tabId).classList.add('active');
+            
+            if (tabId === 'reports') fetchHistory();
+        }
+
+        function showToast(msg) {
+            const t = document.getElementById('toast');
+            t.innerText = msg;
+            t.classList.add('show');
+            setTimeout(() => t.classList.remove('show'), 3000);
+        }
+
+        function addLog(elementId, msg, type) {
+            const box = document.getElementById(elementId);
+            const div = document.createElement('div');
+            div.className = `log-entry log-${type}`;
+            const time = new Date().toLocaleTimeString();
+            div.innerText = `[${time}] ${msg}`;
+            box.appendChild(div);
+            box.scrollTop = box.scrollHeight;
+        }
+
+        // --- WhatsApp Actions ---
+        async function startWhatsApp() {
+            await fetch('/api/whatsapp/start', {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            addLog('campaign-logs', 'Requesting connection...', 'info');
+        }
+
+        async function logoutWhatsApp() {
+            await fetch('/api/whatsapp/logout', {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+        }
+
+        async function startCampaign() {
+            if (!isConnected) return alert('WhatsApp is not connected!');
+            
+            const file = document.getElementById('campaign-file').files[0];
+            const numbers = document.getElementById('campaign-numbers').value;
+            const message = document.getElementById('campaign-message').value;
+            const delay = document.getElementById('campaign-delay').value;
+            
+            if (!file && !numbers) return alert('Provide numbers or a file');
+            if (!message) return alert('Message is required');
+
+            const fd = new FormData();
+            if (file) fd.append('file', file);
+            if (numbers) fd.append('numbers', numbers);
+            fd.append('message', message);
+            fd.append('delayMs', delay);
+
+            document.getElementById('btn-start-campaign').disabled = true;
+            document.getElementById('campaign-logs').innerHTML = '';
+            
+            try {
+                const res = await fetch('/api/campaigns/start', {
+                    method: 'POST',
+                    headers: { 'Authorization': `Bearer ${token}` },
+                    body: fd
+                });
+                const data = await res.json();
+                if (data.error) {
+                    alert(data.error);
+                    document.getElementById('btn-start-campaign').disabled = false;
+                } else {
+                    addLog('campaign-logs', `Starting campaign for ${data.total} numbers...`, 'info');
+                }
+            } catch (e) {
+                alert('Error starting campaign');
+                document.getElementById('btn-start-campaign').disabled = false;
+            }
+        }
+
+        async function validateNumbers() {
+            if (!isConnected) return alert('WhatsApp is not connected!');
+            
+            const text = document.getElementById('val-numbers').value;
+            const numbers = text.split(/[\n,]+/).map(n => n.trim()).filter(n => n);
+            if (numbers.length === 0) return alert('Enter numbers');
+            
+            document.getElementById('val-logs').innerHTML = '';
+            addLog('val-logs', `Validating ${numbers.length} numbers...`, 'info');
+            
+            try {
+                const res = await fetch('/api/validator/check', {
+                    method: 'POST',
+                    headers: { 
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ numbers })
+                });
+                const data = await res.json();
+                
+                data.forEach(item => {
+                    if (item.valid) {
+                        addLog('val-logs', `${item.number} - Valid (JID: ${item.jid})`, 'success');
+                    } else {
+                        addLog('val-logs', `${item.number} - Invalid`, 'error');
+                    }
+                });
+            } catch (e) {
+                addLog('val-logs', 'Error validating numbers', 'error');
+            }
+        }
+
+        async function fetchHistory() {
+            const res = await fetch('/api/history', {
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            const data = await res.json();
+            const list = document.getElementById('history-list');
+            list.innerHTML = '';
+            
+            if (data.length === 0) {
+                list.innerHTML = '<p style="color: var(--text-muted)">No campaigns found.</p>';
+                return;
+            }
+            
+            data.reverse().forEach(report => {
+                const div = document.createElement('div');
+                div.style.background = 'rgba(0,0,0,0.2)';
+                div.style.padding = '16px';
+                div.style.borderRadius = '8px';
+                div.style.marginBottom = '12px';
+                
+                const d = new Date(report.date).toLocaleString();
+                div.innerHTML = `
+                    <div style="display: flex; justify-content: space-between;">
+                        <strong>Campaign - ${d}</strong>
+                        <button onclick='exportPDF(${JSON.stringify(report)})' style="padding: 4px 8px; font-size: 12px;">Export PDF</button>
+                    </div>
+                    <p style="font-size: 14px; margin-top: 8px;">Total: ${report.total} | Sent: <span style="color:var(--primary)">${report.sent}</span> | Failed: <span style="color:var(--danger)">${report.failed}</span></p>
+                `;
+                list.appendChild(div);
+            });
+        }
+
+        function exportPDF(report) {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+            
+            doc.setFontSize(18);
+            doc.text(`Campaign Report - ${new Date(report.date).toLocaleString()}`, 14, 22);
+            
+            doc.setFontSize(12);
+            doc.text(`Total: ${report.total} | Sent: ${report.sent} | Failed: ${report.failed}`, 14, 32);
+            
+            const tableData = report.history.map(h => [h.number, h.status, new Date(h.time).toLocaleTimeString()]);
+            
+            doc.autoTable({
+                startY: 40,
+                head: [['Number', 'Status', 'Time']],
+                body: tableData,
+            });
+            
+            doc.save(`report_${report.id}.pdf`);
+        }
+    </script>
+</body>
+</html>
