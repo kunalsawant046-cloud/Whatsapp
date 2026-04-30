@@ -237,7 +237,7 @@ app.post('/api/campaigns/start', authenticateToken, upload.single('file'), async
     const sock = activeSockets[username];
     if (!sock) return res.status(400).json({ error: 'WhatsApp not connected' });
     
-    const { message, delayMs } = req.body;
+    const { message, minDelay, maxDelay } = req.body;
     let numbers = [];
     
     if (req.file) {
@@ -254,7 +254,8 @@ app.post('/api/campaigns/start', authenticateToken, upload.single('file'), async
     res.json({ success: true, total: numbers.length });
     
     const campaignId = Date.now().toString();
-    const baseDelay = parseInt(delayMs) || 3000;
+    const min = parseInt(minDelay) * 1000 || 5000;
+    const max = parseInt(maxDelay) * 1000 || 15000;
     let sent = 0, failed = 0;
     const history = [];
     
@@ -298,8 +299,8 @@ app.post('/api/campaigns/start', authenticateToken, upload.single('file'), async
             userSockets[username].emit('campaign_progress', { total: numbers.length, sent, failed, current: num });
         }
 
-        // Anti-Ban: Randomized delay between messages (baseDelay to baseDelay + 3s)
-        const randomDelay = baseDelay + Math.random() * 3000;
+        // Anti-Ban: Randomized delay between messages (min to max)
+        const randomDelay = Math.floor(Math.random() * (max - min + 1)) + min;
         await delay(randomDelay);
     }
     
